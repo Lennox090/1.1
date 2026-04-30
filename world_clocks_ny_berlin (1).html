@@ -1,0 +1,173 @@
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:sans-serif}
+#sky{
+  width:100%;min-height:600px;
+  background:linear-gradient(180deg,#5ba4d4 0%,#87c1e8 40%,#c9e8f5 75%,#e8f4fb 100%);
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:40px 20px 50px;
+}
+.cloud{position:absolute;opacity:0.85}
+.cloud div{
+  background:#fff;border-radius:50%;position:absolute;
+}
+@keyframes cloudMove{from{transform:translateX(-320px)}to{transform:translateX(110vw)}}
+@keyframes birdFly{
+  0%{transform:translateX(-60px) translateY(0px)}
+  25%{transform:translateX(25vw) translateY(-18px)}
+  50%{transform:translateX(50vw) translateY(5px)}
+  75%{transform:translateX(75vw) translateY(-12px)}
+  100%{transform:translateX(110vw) translateY(0px)}
+}
+.bird{position:absolute;animation:birdFly linear infinite}
+.bird svg{width:28px;height:14px}
+.clocks-row{display:flex;gap:60px;align-items:center;justify-content:center;flex-wrap:wrap;position:relative;z-index:10}
+.clock-wrap{display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;transition:transform 0.4s ease,filter 0.4s ease}
+.clock-wrap:hover{transform:scale(1.1);filter:drop-shadow(0 0 22px rgba(255,255,255,0.95))}
+.city-name{
+  font-size:1.6rem;font-weight:700;letter-spacing:0.18em;color:#fff;
+  text-shadow:0 2px 8px rgba(0,60,120,0.4);text-transform:uppercase;
+}
+.clock-face{
+  width:200px;height:200px;border-radius:50%;
+  background:rgba(255,255,255,0.82);
+  border:4px solid rgba(255,255,255,0.95);
+  position:relative;
+  box-shadow:0 4px 24px rgba(30,90,160,0.18);
+}
+.clock-face canvas{position:absolute;top:0;left:0}
+.digital{
+  font-size:1rem;color:#fff;letter-spacing:0.08em;
+  text-shadow:0 1px 6px rgba(0,60,120,0.35);font-weight:500;
+}
+</style>
+
+<div id="sky">
+  <div id="birds-container"></div>
+  <div id="clouds-container"></div>
+  <div class="clocks-row">
+    <div class="clock-wrap" id="wrap-ny">
+      <div class="city-name">New York</div>
+      <div class="clock-face"><canvas id="c-ny" width="200" height="200"></canvas></div>
+      <div class="digital" id="d-ny">--:--:--</div>
+    </div>
+    <div class="clock-wrap" id="wrap-berlin">
+      <div class="city-name">Berlin</div>
+      <div class="clock-face"><canvas id="c-berlin" width="200" height="200"></canvas></div>
+      <div class="digital" id="d-berlin">--:--:--</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const cloudsData=[
+    {top:8,w:180,h:70,speed:38,delay:0,opacity:0.92},
+    {top:18,w:240,h:90,speed:55,delay:8,opacity:0.80},
+    {top:5,w:130,h:55,speed:44,delay:20,opacity:0.70},
+    {top:30,w:200,h:75,speed:62,delay:3,opacity:0.75},
+    {top:12,w:160,h:65,speed:48,delay:15,opacity:0.85},
+    {top:22,w:110,h:45,speed:35,delay:25,opacity:0.65},
+  ];
+  const cc=document.getElementById('clouds-container');
+  cloudsData.forEach((d,i)=>{
+    const el=document.createElement('div');
+    el.className='cloud';
+    el.style.cssText=`top:${d.top}%;left:0;opacity:${d.opacity};animation:cloudMove ${d.speed}s ${d.delay}s linear infinite;`;
+    const w=d.w,h=d.h;
+    el.innerHTML=`
+      <div style="width:${w}px;height:${h*0.55}px;top:${h*0.45}px;left:0"></div>
+      <div style="width:${w*0.6}px;height:${w*0.6}px;top:0;left:${w*0.15}px"></div>
+      <div style="width:${w*0.45}px;height:${w*0.45}px;top:${h*0.05}px;left:${w*0.45}px"></div>
+    `;
+    cc.appendChild(el);
+  });
+
+  const birdsData=[
+    {top:'12%',speed:18,delay:0},
+    {top:'22%',speed:24,delay:6},
+    {top:'8%',speed:20,delay:12},
+    {top:'28%',speed:28,delay:3},
+  ];
+  const bc=document.getElementById('birds-container');
+  birdsData.forEach(d=>{
+    const el=document.createElement('div');
+    el.className='bird';
+    el.style.cssText=`top:${d.top};left:0;animation-duration:${d.speed}s;animation-delay:${d.delay}s;`;
+    el.innerHTML=`<svg viewBox="0 0 28 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M2 7 Q7 1 14 7 Q21 1 26 7" stroke="#1a3a5c" stroke-width="2" stroke-linecap="round" fill="none"/>
+    </svg>`;
+    bc.appendChild(el);
+  });
+
+  function getTime(tz){
+    const now=new Date();
+    const fmt=new Intl.DateTimeFormat('en-US',{timeZone:tz,hour:'numeric',minute:'numeric',second:'numeric',hour12:false});
+    const parts=fmt.formatToParts(now);
+    const get=t=>parseInt(parts.find(p=>p.type===t).value);
+    return{h:get('hour')%12,m:get('minute'),s:get('second'),h24:get('hour'),raw:{h:get('hour'),m:get('minute'),s:get('second')}};
+  }
+
+  function pad(n){return String(n).padStart(2,'0')}
+
+  function drawClock(canvasId,tz,digitalId){
+    const canvas=document.getElementById(canvasId);
+    const ctx=canvas.getContext('2d');
+    const cx=100,cy=100,r=92;
+    const t=getTime(tz);
+    ctx.clearRect(0,0,200,200);
+
+    ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);
+    ctx.fillStyle='rgba(255,255,255,0)';ctx.fill();
+
+    for(let i=0;i<60;i++){
+      const a=(i/60)*2*Math.PI-Math.PI/2;
+      const isMaj=i%5===0;
+      const x1=cx+Math.cos(a)*(r-(isMaj?14:7));
+      const y1=cy+Math.sin(a)*(r-(isMaj?14:7));
+      const x2=cx+Math.cos(a)*(r-2);
+      const y2=cy+Math.sin(a)*(r-2);
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+      ctx.strokeStyle=isMaj?'#2a4a6a':'#8aabca';
+      ctx.lineWidth=isMaj?2:1;ctx.stroke();
+    }
+
+    ctx.font='bold 13px sans-serif';ctx.fillStyle='#1a3a5c';ctx.textAlign='center';ctx.textBaseline='middle';
+    for(let n=1;n<=12;n++){
+      const a=(n/12)*2*Math.PI-Math.PI/2;
+      const x=cx+Math.cos(a)*(r-26);
+      const y=cy+Math.sin(a)*(r-26);
+      ctx.fillText(n,x,y);
+    }
+
+    const hAngle=((t.h+t.m/60+t.s/3600)/12)*2*Math.PI-Math.PI/2;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(hAngle);
+    ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(0,-54);
+    ctx.strokeStyle='#1a3a5c';ctx.lineWidth=5;ctx.lineCap='round';ctx.stroke();ctx.restore();
+
+    const mAngle=(t.m/60+t.s/3600)*2*Math.PI-Math.PI/2;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(mAngle);
+    ctx.beginPath();ctx.moveTo(0,10);ctx.lineTo(0,-72);
+    ctx.strokeStyle='#2a5a8a';ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke();ctx.restore();
+
+    const sAngle=(t.s/60)*2*Math.PI-Math.PI/2;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(sAngle);
+    ctx.beginPath();ctx.moveTo(0,14);ctx.lineTo(0,-78);
+    ctx.strokeStyle='#e05530';ctx.lineWidth=1.5;ctx.lineCap='round';ctx.stroke();ctx.restore();
+
+    ctx.beginPath();ctx.arc(cx,cy,5,0,2*Math.PI);ctx.fillStyle='#e05530';ctx.fill();
+
+    const raw=t.raw;
+    document.getElementById(digitalId).textContent=`${pad(raw.h)}:${pad(raw.m)}:${pad(raw.s)}`;
+  }
+
+  function tick(){
+    drawClock('c-ny','America/New_York','d-ny');
+    drawClock('c-berlin','Europe/Berlin','d-berlin');
+  }
+  tick();
+  setInterval(tick,1000);
+})();
+</script>
